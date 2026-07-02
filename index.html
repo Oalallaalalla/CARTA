@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Generador de Tarjetas Terna</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="builder-page">
+      <section class="builder-shell">
+        <aside class="control-panel" aria-label="Formulario para crear tarjeta">
+          <div class="panel-head">
+            <span>Terna card studio</span>
+            <h1>Crea tarjetas premium con el mismo estilo</h1>
+            <p>Completa los datos, sube las imagenes y guarda cada tarjeta.</p>
+          </div>
+
+          <form id="cardForm" class="card-form">
+            <div class="field-grid">
+              <label>
+                Alias
+                <input id="alias" name="alias" type="text" value="terna_ventas" />
+              </label>
+
+              <label>
+                Telegram
+                <input id="telegram" name="telegram" type="text" value="terna_ventas" />
+              </label>
+
+              <label>
+                Rango
+                <input id="rank" name="rank" type="text" value="Elite Partner" />
+              </label>
+
+              <label>
+                Nivel
+                <input id="level" name="level" type="text" value="Rojo Prime" />
+              </label>
+
+              <label>
+                Inicio promo
+                <input id="startDate" name="startDate" type="date" value="2026-07-02" />
+              </label>
+
+              <label>
+                Final promo
+                <input id="endDate" name="endDate" type="date" value="2026-08-31" />
+              </label>
+            </div>
+
+            <label>
+              Perfil
+              <textarea id="profile" name="profile" rows="3">Perfil comercial de alto rendimiento para promociones, contacto directo y gestion de ventas premium.</textarea>
+            </label>
+
+            <div class="upload-grid">
+              <label class="upload-card">
+                Foto principal
+                <input id="avatarFile" name="avatarFile" type="file" accept="image/*" />
+              </label>
+
+              <label class="upload-card">
+                Foto 01
+                <input id="photoOneFile" name="photoOneFile" type="file" accept="image/*" />
+              </label>
+
+              <label class="upload-card">
+                Foto 02
+                <input id="photoTwoFile" name="photoTwoFile" type="file" accept="image/*" />
+              </label>
+
+              <label class="upload-card">
+                Foto 03
+                <input id="photoThreeFile" name="photoThreeFile" type="file" accept="image/*" />
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button class="primary-action" type="submit">
+                <span>Crear tarjeta</span>
+                <span>+</span>
+              </button>
+              <button class="ghost-action" type="button" id="resetForm">Restablecer</button>
+            </div>
+          </form>
+        </aside>
+
+        <section class="preview-panel" aria-label="Vista previa de tarjeta">
+          <div class="preview-head">
+            <div>
+              <span>Vista previa</span>
+              <strong>Formato horizontal compacto</strong>
+            </div>
+            <button class="voice-test" type="button" id="testVoice">Probar voz</button>
+          </div>
+
+          <div id="previewCard" class="card-mount"></div>
+        </section>
+      </section>
+
+      <section class="saved-section" aria-label="Tarjetas creadas">
+        <div class="saved-head">
+          <div>
+            <span>Tarjetas creadas</span>
+            <strong id="savedCount">0 tarjetas</strong>
+          </div>
+          <button class="ghost-action danger" type="button" id="clearCards">Limpiar lista</button>
+        </div>
+
+        <div id="savedCards" class="saved-grid"></div>
+      </section>
+    </main>
+
+    <script>
+      const form = document.querySelector("#cardForm");
+      const previewCard = document.querySelector("#previewCard");
+      const savedCards = document.querySelector("#savedCards");
+      const savedCount = document.querySelector("#savedCount");
+      const resetFormButton = document.querySelector("#resetForm");
+      const clearCardsButton = document.querySelector("#clearCards");
+      const testVoiceButton = document.querySelector("#testVoice");
+      const storageKey = "ternaPremiumCards";
+
+      const defaults = {
+        alias: "terna_ventas",
+        telegram: "terna_ventas",
+        rank: "Elite Partner",
+        level: "Rojo Prime",
+        startDate: "2026-07-02",
+        endDate: "2026-08-31",
+        profile:
+          "Perfil comercial de alto rendimiento para promociones, contacto directo y gestion de ventas premium.",
+        avatar: "",
+        photoOne: "",
+        photoTwo: "",
+        photoThree: "",
+      };
+
+      const imageState = {
+        avatar: "",
+        photoOne: "",
+        photoTwo: "",
+        photoThree: "",
+      };
+
+      function escapeHTML(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      function telegramHandle(value) {
+        return String(value || "")
+          .trim()
+          .replace(/^@/, "")
+          .replace(/^https?:\/\/t\.me\//, "")
+          .replace(/[^a-zA-Z0-9_]/g, "");
+      }
+
+      function formatDate(value) {
+        if (!value) {
+          return "Sin fecha";
+        }
+
+        const [year, month, day] = value.split("-");
+        return `${day}/${month}/${year}`;
+      }
+
+      function imageStyle(value) {
+        return value ? ` style="background-image: url('${value}')"` : "";
+      }
+
+      function getFormData() {
+        const data = new FormData(form);
+
+        return {
+          alias: data.get("alias") || defaults.alias,
+          telegram: telegramHandle(data.get("telegram") || defaults.telegram),
+          rank: data.get("rank") || defaults.rank,
+          level: data.get("level") || defaults.level,
+          startDate: data.get("startDate") || defaults.startDate,
+          endDate: data.get("endDate") || defaults.endDate,
+          profile: data.get("profile") || defaults.profile,
+          avatar: imageState.avatar,
+          photoOne: imageState.photoOne,
+          photoTwo: imageState.photoTwo,
+          photoThree: imageState.photoThree,
+          id: `TV-${Math.floor(100 + Math.random() * 899)}`,
+        };
+      }
+
+      function cardTemplate(card, mode = "preview") {
+        const alias = escapeHTML(String(card.alias || defaults.alias).replace(/^@/, ""));
+        const telegram = telegramHandle(card.telegram || alias);
+        const rank = escapeHTML(card.rank || defaults.rank);
+        const level = escapeHTML(card.level || defaults.level);
+        const profile = escapeHTML(card.profile || defaults.profile);
+        const id = escapeHTML(card.id || "TV-028");
+        const startDate = escapeHTML(formatDate(card.startDate));
+        const endDate = escapeHTML(formatDate(card.endDate));
+
+        return `
+          <article class="premium-card ${mode === "saved" ? "saved-card" : ""}" data-alias="${alias}" data-telegram="${telegram}">
+            <div class="card-shell">
+              <div class="card-core">
+                <div class="card-intro" aria-hidden="true">
+                  <div class="reveal-orbit"></div>
+                  <div class="reveal-scan"></div>
+                  <div class="intro-copy">
+                    <span>Acceso validado</span>
+                    <strong>${alias.toUpperCase()}</strong>
+                  </div>
+                </div>
+
+                <div class="circuit-mark" aria-hidden="true"></div>
+
+                <section class="visual-rail" aria-label="Fotos del perfil">
+                  <div class="avatar-frame">
+                    <div class="avatar-visual${card.avatar ? " has-image" : ""}" role="img" aria-label="Foto principal de perfil"${imageStyle(card.avatar)}></div>
+                  </div>
+
+                  <div class="auto-voice" aria-live="polite">
+                    <span class="voice-dot" aria-hidden="true"></span>
+                    <span class="voice-status">Voz de bienvenida automatica</span>
+                    <span class="mini-wave" aria-hidden="true">
+                      <i></i>
+                      <i></i>
+                      <i></i>
+                      <i></i>
+                    </span>
+                  </div>
+
+                  <div class="photo-strip">
+                    <div class="photo-tile photo-one${card.photoOne ? " has-image" : ""}" role="img" aria-label="Foto uno"${imageStyle(card.photoOne)}>
+                      <span>01</span>
+                    </div>
+                    <div class="photo-tile photo-two${card.photoTwo ? " has-image" : ""}" role="img" aria-label="Foto dos"${imageStyle(card.photoTwo)}>
+                      <span>02</span>
+                    </div>
+                    <div class="photo-tile photo-three${card.photoThree ? " has-image" : ""}" role="img" aria-label="Foto tres"${imageStyle(card.photoThree)}>
+                      <span>03</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="data-panel" aria-label="Datos del perfil">
+                  <header class="identity">
+                    <div>
+                      <span class="eyebrow">Perfil premium</span>
+                      <h2>@${alias}</h2>
+                      <p>Alias verificado</p>
+                    </div>
+
+                    <span class="pass-id">${id}</span>
+                  </header>
+
+                  <div class="profile-summary">
+                    <span>Perfil</span>
+                    <p>${profile}</p>
+                  </div>
+
+                  <div class="metric-grid">
+                    <div class="metric">
+                      <span>Rango</span>
+                      <strong>${rank}</strong>
+                    </div>
+                    <div class="metric">
+                      <span>Nivel</span>
+                      <strong>${level}</strong>
+                    </div>
+                    <div class="metric">
+                      <span>Inicio promo</span>
+                      <time>${startDate}</time>
+                    </div>
+                    <div class="metric">
+                      <span>Final promo</span>
+                      <time>${endDate}</time>
+                    </div>
+                  </div>
+
+                  <footer class="card-footer">
+                    <div class="status-chip">
+                      <span></span>
+                      Promocion activa
+                    </div>
+
+                    <a class="cta" href="https://t.me/${telegram}" target="_blank" rel="noreferrer" aria-label="Abrir Telegram de ${alias}">
+                      <span>@${telegram}</span>
+                      <span class="cta-icon" aria-hidden="true">TG</span>
+                    </a>
+                  </footer>
+                </section>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      function updatePreview() {
+        previewCard.innerHTML = cardTemplate(getFormData());
+      }
+
+      function loadCards() {
+        try {
+          return JSON.parse(localStorage.getItem(storageKey)) || [];
+        } catch (error) {
+          return [];
+        }
+      }
+
+      function saveCards(cards) {
+        localStorage.setItem(storageKey, JSON.stringify(cards));
+      }
+
+      function renderSavedCards() {
+        const cards = loadCards();
+        savedCount.textContent = `${cards.length} ${cards.length === 1 ? "tarjeta" : "tarjetas"}`;
+        savedCards.innerHTML = cards.length
+          ? cards.map((card) => cardTemplate(card, "saved")).join("")
+          : `<div class="empty-state">Todavia no hay tarjetas guardadas.</div>`;
+      }
+
+      function readImage(input, key) {
+        const file = input.files && input.files[0];
+
+        if (!file) {
+          imageState[key] = "";
+          updatePreview();
+          return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = () => {
+          imageState[key] = reader.result;
+          updatePreview();
+        };
+
+        reader.readAsDataURL(file);
+      }
+
+      function naturalVoice() {
+        const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+        const preferred = voices.find((voice) => {
+          const name = voice.name.toLowerCase();
+          const lang = voice.lang.toLowerCase();
+          return (
+            lang.startsWith("es") &&
+            (name.includes("google") ||
+              name.includes("microsoft") ||
+              name.includes("natural") ||
+              name.includes("online") ||
+              name.includes("sabina") ||
+              name.includes("helena") ||
+              name.includes("paulina") ||
+              name.includes("monica"))
+          );
+        });
+
+        return preferred || voices.find((voice) => voice.lang.toLowerCase().startsWith("es")) || null;
+      }
+
+      function speakCard(card, mount = previewCard) {
+        if (!("speechSynthesis" in window)) {
+          const status = mount.querySelector(".voice-status");
+          if (status) {
+            status.textContent = "Voz no disponible";
+          }
+          return;
+        }
+
+        const activeVoice = mount.querySelector(".auto-voice");
+        const status = mount.querySelector(".voice-status");
+        const alias = String(card.alias || defaults.alias).replace(/^@/, "");
+        const telegram = telegramHandle(card.telegram || alias).replace(/_/g, " guion bajo ");
+        const phrase = `Bienvenida a la familia Terna Hacking. Tu perfil profesional ya esta activo. Contacto oficial en Telegram: ${telegram}.`;
+        const message = new SpeechSynthesisUtterance(phrase);
+        const voice = naturalVoice();
+
+        window.speechSynthesis.cancel();
+
+        if (voice) {
+          message.voice = voice;
+        }
+
+        message.lang = voice ? voice.lang : "es-PE";
+        message.rate = 0.96;
+        message.pitch = 1.02;
+        message.volume = 1;
+
+        message.onstart = () => {
+          if (activeVoice) {
+            activeVoice.classList.add("is-speaking");
+          }
+          if (status) {
+            status.textContent = "Bienvenida en curso";
+          }
+        };
+
+        message.onend = () => {
+          if (activeVoice) {
+            activeVoice.classList.remove("is-speaking");
+          }
+          if (status) {
+            status.textContent = "Bienvenida completada";
+          }
+        };
+
+        message.onerror = () => {
+          if (activeVoice) {
+            activeVoice.classList.remove("is-speaking");
+          }
+          if (status) {
+            status.textContent = "Toca la pagina para activar voz";
+          }
+        };
+
+        window.speechSynthesis.speak(message);
+      }
+
+      form.addEventListener("input", updatePreview);
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const card = getFormData();
+        const cards = [card, ...loadCards()];
+        saveCards(cards);
+        renderSavedCards();
+        window.setTimeout(() => speakCard(card, savedCards.querySelector(".premium-card")), 900);
+      });
+
+      resetFormButton.addEventListener("click", () => {
+        form.reset();
+        Object.keys(imageState).forEach((key) => {
+          imageState[key] = "";
+        });
+        updatePreview();
+      });
+
+      clearCardsButton.addEventListener("click", () => {
+        saveCards([]);
+        renderSavedCards();
+      });
+
+      testVoiceButton.addEventListener("click", () => speakCard(getFormData(), previewCard));
+
+      document.querySelector("#avatarFile").addEventListener("change", (event) => readImage(event.target, "avatar"));
+      document.querySelector("#photoOneFile").addEventListener("change", (event) => readImage(event.target, "photoOne"));
+      document.querySelector("#photoTwoFile").addEventListener("change", (event) => readImage(event.target, "photoTwo"));
+      document.querySelector("#photoThreeFile").addEventListener("change", (event) => readImage(event.target, "photoThree"));
+
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.onvoiceschanged = () => naturalVoice();
+      }
+
+      updatePreview();
+      renderSavedCards();
+
+      window.addEventListener("load", () => {
+        window.setTimeout(() => speakCard(getFormData(), previewCard), 2600);
+      });
+
+      ["pointerdown", "keydown", "touchstart"].forEach((eventName) => {
+        window.addEventListener(
+          eventName,
+          () => {
+            const status = previewCard.querySelector(".voice-status");
+            if (status && status.textContent.includes("activar")) {
+              speakCard(getFormData(), previewCard);
+            }
+          },
+          { once: true }
+        );
+      });
+    </script>
+  </body>
+</html>
